@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meder</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: white;
+        }
+        canvas {
+            width: min(460px, 100vw, 100vh);
+            aspect-ratio: 1;
+        }
+    </style>
+</head>
+<body>
+    <canvas role="img" aria-label="Animation: verschachtelte, rotierende Würfel"></canvas>
+    <script>
+        // Nested wireframe cubes in isometric view. Each cube turns 180 degrees
+        // around the vertical axis. The turn starts at the innermost cube.
+        const CUBES = 30;
+        const RADIUS = 218;     // outermost cube, in a 460 x 460 view
+        const LOOP = 2.767;     // seconds
+        const START = 0.26;     // delay before the innermost cube turns
+        const STAGGER = 0.0438; // delay between two adjacent cubes
+        const TURN = 1;         // duration of one turn
+        const BLUR = 0.031;     // motion blur: exposure time
+        const SAMPLES = 6;      // motion blur: images for each moving cube
+
+        const canvas = document.querySelector("canvas");
+        const ctx = canvas.getContext("2d");
+        const ease = t => t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2;
+        const progress = (i, time) => Math.min(1, Math.max(0, (time - START - STAGGER * i) / TURN));
+
+        function drawCube(radius, angle) {
+            const corners = [0, 1, 2, 3].map(k => {
+                const a = angle + k * Math.PI / 2;
+                return [radius * Math.sqrt(3) / 2 * Math.cos(a), -radius / 2 * Math.sin(a)];
+            });
+            const h = radius / 2;
+            ctx.beginPath();
+            corners.forEach(([x, y], k) => {
+                const [nx, ny] = corners[(k + 1) % 4];
+                ctx.moveTo(nx, ny - h);
+                ctx.lineTo(x, y - h);
+                ctx.lineTo(x, y + h);
+                ctx.lineTo(nx, ny + h);
+            });
+            ctx.stroke();
+        }
+
+        function draw(time) {
+            const size = Math.round(canvas.clientWidth * devicePixelRatio);
+            if (canvas.width !== size) canvas.width = canvas.height = size;
+            const scale = size / 460;
+            ctx.setTransform(scale, 0, 0, scale, size / 2, size / 2);
+            ctx.clearRect(-230, -230, 460, 460);
+            ctx.strokeStyle = "#404040";
+            for (let i = 0; i < CUBES; i++) {
+                const radius = RADIUS * (i + 1) / CUBES;
+                const moves = progress(i, time - BLUR / 2) !== progress(i, time + BLUR / 2);
+                const samples = moves ? SAMPLES : 1;
+                ctx.globalAlpha = 1 / samples;
+                for (let s = 0; s < samples; s++) {
+                    const t = moves ? time + BLUR * (s / (samples - 1) - 0.5) : time;
+                    drawCube(radius, Math.PI / 2 + Math.PI * ease(progress(i, t)));
+                }
+            }
+        }
+
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            draw(0);
+        } else {
+            requestAnimationFrame(function frame(ms) {
+                draw(ms / 1000 % LOOP);
+                requestAnimationFrame(frame);
+            });
+        }
+    </script>
+</body>
+</html>
